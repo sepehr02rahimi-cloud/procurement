@@ -7,7 +7,16 @@ from pathlib import Path
 
 from .models import Supplier
 
-FIELDNAMES = ["code", "name", "email", "contact_name", "categories", "currency", "active"]
+FIELDNAMES = [
+    "code",
+    "name",
+    "email",
+    "contact_name",
+    "categories",
+    "currency",
+    "website",
+    "active",
+]
 
 TRUTHY = {"1", "true", "yes", "y", "on"}
 
@@ -19,7 +28,8 @@ class SupplierError(RuntimeError):
 def load_suppliers(path: str | Path) -> list[Supplier]:
     """Read suppliers from a CSV with a header row.
 
-    Columns: code, name, email, contact_name, categories, currency, active.
+    Columns: code, name, email, contact_name, categories, currency, website,
+    active.
     ``categories`` is a semicolon-separated list; ``active`` accepts 1/true/yes.
     """
     path = Path(path)
@@ -56,6 +66,7 @@ def load_suppliers(path: str | Path) -> list[Supplier]:
                         if part.strip()
                     ],
                     currency=row.get("currency") or None,
+                    website=row.get("website") or None,
                     active=(active_raw.lower() in TRUTHY) if active_raw else True,
                 )
             except (KeyError, ValueError) as exc:
@@ -104,6 +115,7 @@ def write_example(path: str | Path) -> None:
                 "contact_name": "Sales Desk",
                 "categories": "concrete;aggregate",
                 "currency": "USD",
+                "website": "https://www.example.com",
                 "active": "true",
             }
         )

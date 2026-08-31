@@ -28,13 +28,14 @@ class FakeMailer:
         self.fail_for = fail_for or set()
         self.counter = 0
 
-    def build_message(self, to_email, to_name, subject, text, html=None):
+    def build_message(self, to_email, to_name, subject, text, html=None, attachments=None):
         self.counter += 1
         return {
             "To": to_email,
             "Subject": subject,
             "text": text,
             "html": html,
+            "attachments": list(attachments or []),
             "Message-ID": f"<out-{self.counter}@corp.example>",
         }
 
@@ -156,6 +157,8 @@ def config(tmp_path) -> Config:
         company_name="BuildCorp",
         buyer_name="Sam",
         base_currency="USD",
+        assistant_email_to="buyer@corp.example",
+        catalog_output_dir=tmp_path / "quotes",
         fx_rates={},
         default_response_window_hours=48,
     )

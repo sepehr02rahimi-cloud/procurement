@@ -64,6 +64,7 @@ class Supplier(BaseModel):
     contact_name: Optional[str] = None
     categories: list[str] = Field(default_factory=list)
     currency: Optional[str] = None
+    website: Optional[str] = None
     active: bool = True
 
     @field_validator("code")
@@ -91,6 +92,30 @@ class Supplier(BaseModel):
             return None
         value = value.strip().upper()
         return value or None
+
+    @field_validator("website")
+    @classmethod
+    def _website_shape(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or not value.strip():
+            return None
+        return value.strip()
+
+    def domain(self) -> Optional[str]:
+        """The bare hostname of the supplier's site, for scoping a web search.
+
+        Returns None when no website is on file, so the caller can skip the
+        supplier rather than search the open web under its name.
+        """
+        if not self.website:
+            return None
+        raw = self.website.strip()
+        if "//" in raw:
+            raw = raw.split("//", 1)[1]
+        host = raw.split("/", 1)[0].split("?", 1)[0].strip().lower()
+        host = host.removeprefix("www.")
+        if not host or "." not in host or " " in host:
+            return None
+        return host
 
 
 class RFQ(BaseModel):
@@ -274,3 +299,119 @@ class Quote(BaseModel):
 
             return (self.received_at + timedelta(days=self.lead_time_days)).date()
         return None
+
+
+# --------------------------------------------------------------------------
+# Catalogue search (the procurement assistant)
+# --------------------------------------------------------------------------
+
+
+class CatalogMatch(BaseModel):
+    """One requested item as found (or not found) on one supplier's website."""
+
+    requested_item: Optional[str] = Field(
+        description=(
+            "The exact name of the requested material this match answers, copied "
+            "verbatim from the requested items list."
+        )
+    )
+    found: bool = Field(
+        description="True only if a real product page for this item was located."
+    )
+    product_name: Optional[str] = Field(
+        description="The product title as it appears on the supplier's site."
+    )
+    product_url: Optional[str] = Field(
+        description="Direct URL of the product page. Null if you did not open one."
+    )
+    sku: Optional[str] = Field(description="Supplier's product or catalogue code.")
+    pack_size: Optional[str] = Field(
+        description="Pack or unit size as listed, e.g. '25kg bag' or '3m length'."
+    )
+    unit_price: Optional[float] = Field(
+        description="The listed price, exactly as shown, excluding tax where stated."
+    )
+    price_unit: Optional[str] = Field(
+        description=(
+            "What that price is per, verbatim from the site, e.g. 'per bag', "
+            "'per m2', 'each'."
+        )
+    )
+    price_per_requested_unit: Optional[float] = Field(
+        description=(
+            "The price for ONE of the unit the buyer asked for. Fill this in only "
+            "when the site states enough to convert without guessing; explain the "
+            "conversion in notes. Null whenever the conversion is uncertain."
+        )
+    )
+    currency: Optional[str] = Field(description="ISO 4217 code of the listed price.")
+    in_stock: Optional[bool] = Field(
+        description=(
+            "True if the page says the item is in stock or available, false if it "
+            "says out of stock or backordered, null if the page says nothing."
+        )
+    )
+    stock_text: Optional[str] = Field(
+        description="The availability wording on the page, verbatim."
+    )
+    notes: Optional[str] = Field(
+        description="Substitutions, minimum order quantities, or conversion working."
+    )
+    confidence: float = Field(
+        description="0.0-1.0 confidence that this product really matches the request."
+    )
+
+
+class CatalogFindings(BaseModel):
+    """Everything found on one supplier's website for one materials list."""
+
+    supplier_reachable: bool = Field(
+        description="False if the site could not be searched or opened at all."
+    )
+    matches: list[CatalogMatch] = Field(
+        description="One entry per requested item, found or not."
+    )
+    notes: Optional[str] = Field(
+        description="Anything about the site as a whole a buyer should know."
+    )
+
+
+class CatalogItem(BaseModel):
+    """A stored catalogue match, with prices as exact decimals."""
+
+    supplier_code: str
+    supplier_name: str
+    requested_item: str
+    found: bool = False
+    product_name: Optional[str] = None
+    product_url: Optional[str] = None
+    sku: Optional[str] = None
+    pack_size: Optional[str] = None
+    unit_price: Optional[Decimal] = None
+    price_unit: Optional[str] = None
+    price_per_requested_unit: Optional[Decimal] = None
+    currency: Optional[str] = None
+    in_stock: Optional[bool] = None
+    stock_text: Optional[str] = None
+    notes: Optional[str] = None
+    confidence: float = 0.0
+
+    def is_priced(self) -> bool:
+        """Whether this match can carry a comparable per-unit price."""
+        return self.found and self.price_per_requested_unit is not None
+
+
+class CatalogRun(BaseModel):
+    """One sweep of a materials list across supplier websites."""
+
+    id: str
+    created_at: datetime
+    items: list[MaterialRequest]
+    supplier_codes: list[str] = Field(default_factory=list)
+    matches: list[CatalogItem] = Field(default_factory=list)
+    unreachable: list[str] = Field(default_factory=list)
+    notes: Optional[str] = None
+
+    def matches_for(self, item_name: str) -> list[CatalogItem]:
+        key = item_name.strip().lower()
+        return [m for m in self.matches if m.requested_item.strip().lower() == key]

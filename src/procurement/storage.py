@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from .models import Quote, QuoteLine, RFQ, MaterialRequest
+from .models import CatalogItem, CatalogRun, MaterialRequest, Quote, QuoteLine, RFQ
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS rfqs (
@@ -73,6 +73,16 @@ CREATE TABLE IF NOT EXISTS notifications (
     rfq_id  TEXT PRIMARY KEY,
     sent_at TEXT NOT NULL,
     payload TEXT
+);
+
+CREATE TABLE IF NOT EXISTS catalog_runs (
+    id              TEXT PRIMARY KEY,
+    created_at      TEXT NOT NULL,
+    items_json      TEXT NOT NULL,
+    suppliers_json  TEXT NOT NULL DEFAULT '[]',
+    matches_json    TEXT NOT NULL DEFAULT '[]',
+    unreachable_json TEXT NOT NULL DEFAULT '[]',
+    notes           TEXT
 );
 """
 
@@ -316,3 +326,45 @@ class Store:
             (rfq_id, datetime.now(timezone.utc).isoformat(), payload),
         )
         self.conn.commit()
+
+    # -- Catalogue runs (the procurement assistant) ------------------------
+
+    def save_catalog_run(self, run: CatalogRun) -> None:
+        self.conn.execute(
+            """INSERT OR REPLACE INTO catalog_runs
+               (id, created_at, items_json, suppliers_json, matches_json,
+                unreachable_json, notes)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (
+                run.id,
+                run.created_at.isoformat(),
+                json.dumps([json.loads(item.model_dump_json()) for item in run.items]),
+                json.dumps(run.supplier_codes),
+                json.dumps([json.loads(m.model_dump_json()) for m in run.matches]),
+                json.dumps(run.unreachable),
+                run.notes,
+            ),
+        )
+        self.conn.commit()
+
+    def get_catalog_run(self, run_id: str) -> Optional[CatalogRun]:
+        row = self.conn.execute(
+            "SELECT * FROM catalog_runs WHERE id = ?", (run_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return CatalogRun(
+            id=row["id"],
+            created_at=_dt(row["created_at"]),
+            items=[MaterialRequest(**item) for item in json.loads(row["items_json"])],
+            supplier_codes=json.loads(row["suppliers_json"]),
+            matches=[CatalogItem(**m) for m in json.loads(row["matches_json"])],
+            unreachable=json.loads(row["unreachable_json"]),
+            notes=row["notes"],
+        )
+
+    def all_catalog_runs(self) -> list[CatalogRun]:
+        rows = self.conn.execute(
+            "SELECT id FROM catalog_runs ORDER BY created_at DESC"
+        ).fetchall()
+        return [self.get_catalog_run(row["id"]) for row in rows]

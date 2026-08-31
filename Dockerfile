@@ -20,7 +20,8 @@ RUN useradd --create-home --uid 10001 agent \
 USER agent
 
 ENV DATABASE_PATH=/data/procurement.db \
-    SUPPLIERS_PATH=/data/suppliers.csv
+    SUPPLIERS_PATH=/data/suppliers.csv \
+    CATALOG_OUTPUT_DIR=/data/quotes
 
 VOLUME ["/data"]
 

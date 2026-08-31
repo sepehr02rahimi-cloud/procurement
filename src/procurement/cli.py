@@ -10,6 +10,8 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from .agent import ProcurementAgent
+from .assistant import ProcurementAssistant
+from .catalog import CatalogError
 from .comparison import compare
 from .config import Config, ConfigError
 from .mailer import MailError
@@ -78,6 +80,23 @@ def build_parser() -> argparse.ArgumentParser:
     notify.add_argument("rfq_id")
     notify.add_argument(
         "--force", action="store_true", help="send even if not ready or already sent"
+    )
+
+    quote = sub.add_parser(
+        "catalog-quote",
+        help="search supplier websites and email an Excel quote (the assistant)",
+    )
+    quote.add_argument("materials", help="materials list (.csv or .json)")
+    quote.add_argument("--to", dest="to_email", help="who to email the workbook to")
+    quote.add_argument(
+        "--category",
+        action="append",
+        dest="categories",
+        help="only search suppliers serving this category (repeatable)",
+    )
+    quote.add_argument("--output-dir", help="where to write the workbook")
+    quote.add_argument(
+        "--no-email", action="store_true", help="build the workbook but do not send it"
     )
 
     sup = sub.add_parser("suppliers", help="inspect the supplier list")
@@ -203,6 +222,34 @@ def cmd_notify(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_catalog_quote(args: argparse.Namespace) -> int:
+    config, store = _load(args)
+    try:
+        items = load_materials(args.materials)
+        assistant = ProcurementAssistant(config, store)
+        report = assistant.run_quote(
+            items=items,
+            categories=args.categories,
+            to_email=args.to_email,
+            output_dir=args.output_dir,
+            send=not args.no_email,
+        )
+    finally:
+        store.close()
+
+    run = report.run
+    found = sum(1 for match in run.matches if match.found)
+    print(f"Catalogue run {run.id} - {len(items)} item(s)")
+    print(f"  searched {len(report.searched)} site(s): {', '.join(report.searched) or '-'}")
+    print(f"  {found} match(es) found across {len(run.supplier_codes)} supplier(s)")
+    print(f"  workbook: {report.workbook_path}")
+    if report.emailed_to:
+        print(f"  emailed to {report.emailed_to}")
+    for code, reason in report.skipped:
+        print(f"  skipped {code}: {reason}", file=sys.stderr)
+    return 0
+
+
 def cmd_suppliers(args: argparse.Namespace) -> int:
     if args.init:
         config = Config.from_env(args.env_file)
@@ -214,7 +261,11 @@ def cmd_suppliers(args: argparse.Namespace) -> int:
     for supplier in suppliers:
         state = "active" if supplier.active else "inactive"
         categories = ";".join(supplier.categories) or "-"
-        print(f"{supplier.code:<12} {supplier.email:<34} {state:<9} {categories}")
+        site = supplier.domain() or "no website"
+        print(
+            f"{supplier.code:<12} {supplier.email:<34} {state:<9} "
+            f"{site:<26} {categories}"
+        )
     print(f"\n{len(active_suppliers(suppliers))} active of {len(suppliers)} on file")
     return 0
 
@@ -225,6 +276,7 @@ COMMANDS = {
     "run": cmd_run,
     "status": cmd_status,
     "notify": cmd_notify,
+    "catalog-quote": cmd_catalog_quote,
     "suppliers": cmd_suppliers,
 }
 
@@ -234,7 +286,15 @@ def main(argv: list[str] | None = None) -> int:
     _configure_logging(args.verbose)
     try:
         return COMMANDS[args.command](args)
-    except (ConfigError, SupplierError, RFQError, MailError, TelegramError, ValueError) as exc:
+    except (
+        ConfigError,
+        SupplierError,
+        RFQError,
+        MailError,
+        TelegramError,
+        CatalogError,
+        ValueError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

@@ -1,6 +1,6 @@
-code,name,email,contact_name,categories,currency,active
-ACME,Acme Building Supplies,sales@acme.example,Dana Reed,concrete;aggregate;cement,USD,true
-BUILDCO,BuildCo Materials,quotes@buildco.example,Jordan Yu,steel;rebar;cement,USD,true
-NORTHSTEEL,North Steel Trading,rfq@northsteel.example,,steel;rebar,EUR,true
-TIMBERLINE,Timberline Yard,orders@timberline.example,Alex Fry,timber;plywood,USD,true
-LEGACY,Legacy Supplies,contact@legacy.example,,,USD,false
+code,name,email,contact_name,categories,currency,website,active
+ACME,Acme Building Supplies,sales@acme.example,Dana Reed,concrete;aggregate;cement,USD,https://www.acme.example,true
+BUILDCO,BuildCo Materials,quotes@buildco.example,Jordan Yu,steel;rebar;cement,USD,https://www.buildco.example,true
+NORTHSTEEL,North Steel Trading,rfq@northsteel.example,,steel;rebar,EUR,https://northsteel.example,true
+TIMBERLINE,Timberline Yard,orders@timberline.example,Alex Fry,timber;plywood,USD,https://www.timberline.example,true
+LEGACY,Legacy Supplies,contact@legacy.example,,,USD,,false

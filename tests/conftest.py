@@ -84,3 +84,51 @@ def suppliers() -> list[Supplier]:
             categories=["concrete"],
         ),
     ]
+
+
+def catalog_item(
+    supplier_code: str,
+    item_name: str,
+    *,
+    found: bool = True,
+    price: str | None = "10",
+    currency: str = "USD",
+    in_stock: bool | None = True,
+    confidence: float = 0.9,
+    **kwargs,
+) -> "CatalogItem":
+    from procurement.models import CatalogItem
+
+    return CatalogItem(
+        supplier_code=supplier_code,
+        supplier_name=f"{supplier_code} Ltd",
+        requested_item=item_name,
+        found=found,
+        product_name=f"{item_name} at {supplier_code}" if found else None,
+        product_url=f"https://{supplier_code.lower()}.example/p/1" if found else None,
+        price_per_requested_unit=Decimal(price) if (found and price) else None,
+        unit_price=Decimal(price) if (found and price) else None,
+        currency=currency if found else None,
+        in_stock=in_stock if found else None,
+        confidence=confidence,
+        **kwargs,
+    )
+
+
+def catalog_run(items, matches, supplier_codes=None, **kwargs) -> "CatalogRun":
+    from procurement.models import CatalogRun
+
+    if supplier_codes is None:
+        seen: list[str] = []
+        for match in matches:
+            if match.supplier_code not in seen:
+                seen.append(match.supplier_code)
+        supplier_codes = seen
+    return CatalogRun(
+        id="CAT-20260302-AB12",
+        created_at=NOW,
+        items=items,
+        supplier_codes=supplier_codes,
+        matches=matches,
+        **kwargs,
+    )

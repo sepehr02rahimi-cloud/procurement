@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import logging
+import mimetypes
 import smtplib
 import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
+from pathlib import Path
 from email.utils import formataddr, formatdate, make_msgid
 from typing import Optional
 
@@ -24,6 +26,20 @@ class SentMessage:
     to: str
     subject: str
     message_id: str
+
+
+def _attach(message: EmailMessage, path: Path) -> None:
+    """Attach a file, guessing its MIME type from the name."""
+    if not path.is_file():
+        raise MailError(f"Attachment not found: {path}")
+    guessed, _ = mimetypes.guess_type(path.name)
+    maintype, _, subtype = (guessed or "application/octet-stream").partition("/")
+    message.add_attachment(
+        path.read_bytes(),
+        maintype=maintype,
+        subtype=subtype or "octet-stream",
+        filename=path.name,
+    )
 
 
 class Mailer:
@@ -55,6 +71,7 @@ class Mailer:
         subject: str,
         text: str,
         html: Optional[str] = None,
+        attachments: Optional[list[str | Path]] = None,
     ) -> EmailMessage:
         message = EmailMessage()
         message["From"] = formataddr((self.config.from_name, self.config.from_email))
@@ -67,6 +84,8 @@ class Mailer:
         message.set_content(text)
         if html:
             message.add_alternative(html, subtype="html")
+        for attachment in attachments or []:
+            _attach(message, Path(attachment))
         return message
 
     def send(self, message: EmailMessage) -> SentMessage:

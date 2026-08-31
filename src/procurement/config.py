@@ -89,6 +89,10 @@ class Config:
     company_name: str
     buyer_name: str
     base_currency: str
+    assistant_email_to: str | None = None
+    catalog_output_dir: Path = Path("data/quotes")
+    catalog_max_searches: int = 12
+    catalog_max_fetches: int = 20
     fx_rates: dict[str, Decimal] = field(default_factory=dict)
     poll_interval_seconds: int = 300
     default_response_window_hours: int = 48
@@ -133,6 +137,10 @@ class Config:
             company_name=_env("COMPANY_NAME") or "Our Company",
             buyer_name=_env("BUYER_NAME") or "Procurement Team",
             base_currency=(_env("BASE_CURRENCY") or "USD").upper(),
+            assistant_email_to=_env("ASSISTANT_EMAIL_TO") or smtp.reply_to or smtp.from_email,
+            catalog_output_dir=Path(_env("CATALOG_OUTPUT_DIR") or "data/quotes"),
+            catalog_max_searches=_int("CATALOG_MAX_SEARCHES", 12),
+            catalog_max_fetches=_int("CATALOG_MAX_FETCHES", 20),
             fx_rates=parse_fx_rates(_env("FX_RATES")),
             poll_interval_seconds=_int("POLL_INTERVAL_SECONDS", 300),
             default_response_window_hours=_int("RESPONSE_WINDOW_HOURS", 48),
