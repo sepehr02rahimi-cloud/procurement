@@ -1,0 +1,18 @@
+services:
+  agent:
+    build: .
+    image: procurement-agent:latest
+    container_name: procurement-agent
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/procurement.db
+      SUPPLIERS_PATH: /data/suppliers.csv
+    volumes:
+      - ./data:/data
+    command: ["run"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

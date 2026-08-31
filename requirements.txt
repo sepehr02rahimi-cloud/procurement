@@ -1,0 +1,6 @@
+anthropic>=1.0.0
+pydantic>=2.6
+requests>=2.31
+python-dotenv>=1.0
+pypdf>=4.0
+openpyxl>=3.1
